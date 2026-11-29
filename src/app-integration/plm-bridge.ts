@@ -4,14 +4,31 @@
 // src-shared/photo-data-viewer/photo-data-viewer-bridge.ts of https://github.com/TomoyukiAota/photo-location-map.
 // An earlier Photo Location Map gave this app Node.js instead (see LoadPhotoInPlm.tsx), and still works.
 
-/** The photo: a URL to fetch it from, which only this page may use, or its bytes. `type` is '' for an unknown one. */
-export type PlmPhoto = { name: string; type: string } & (
-  { url: string } | { bytes: Uint8Array }
-);
+export type PlmCr3Exif = Record<
+  string, string | number | boolean | null | Date | readonly number[]
+>;
+
+/** A CR3's original file data and EXIF, with a separate JPEG to show, if one could be read. */
+export interface PlmCr3Photo {
+  kind: 'cr3';
+  name: string;
+  size: number;
+  lastModified: number;
+  exif: PlmCr3Exif | null;
+  preview: { bytes: Uint8Array; orientation: number } | null;
+}
+
+/** The photo: its original bytes or URL, or the data and preview of a CR3. */
+export type PlmPhoto =
+  | ({ name: string; type: string } & ({ url: string } | { bytes: Uint8Array }))
+  | PlmCr3Photo;
+
+/** An ordinary image or an embedded CR3, whose original bytes are not sent to this page. */
+export type PhotoSource = File | PlmCr3Photo;
 
 export interface PlmBridge {
   readonly version: 1;
-  readPhoto(): Promise<PlmPhoto>;
+  readPhoto(options?: { acceptCr3: true }): Promise<PlmPhoto>;
   trackEvent(
     category: string,
     action: string,
@@ -89,14 +106,16 @@ export function whenPlmBridgeReady(timeoutMs = 10000): Promise<PlmBridge> {
   });
 }
 
-/** The photo as a File, from the bridge: fetched from its URL, or made of its bytes. */
-export async function readPhotoFile(
+/** Reads the photo from a legacy or current bridge, accepting embedded CR3 previews. */
+export async function readPhotoSource(
   bridge: PlmBridge,
   fetchPhoto: typeof fetch = fetch,
   onName: (name: string) => void = () => {},
-): Promise<File> {
-  const photo = await bridge.readPhoto();
+): Promise<PhotoSource> {
+  const photo = await bridge.readPhoto({ acceptCr3: true });
   onName(photo.name);
+  if ('kind' in photo) return photo;
+
   if ('bytes' in photo) {
     return new File([photo.bytes as BlobPart], photo.name, {
       type: photo.type,

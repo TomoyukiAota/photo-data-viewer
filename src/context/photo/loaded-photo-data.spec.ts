@@ -54,3 +54,23 @@ describe('createLoadedPhotoData', () => {
     expect(data.isFileLoaded).toBe(true);
   });
 });
+
+
+it('uses the original CR3 file data and EXIF even when its JPEG preview is unavailable', async () => {
+  mockedParse.mockClear();
+  const date = new Date(2026, 10, 28, 12, 34);
+  const data = await createLoadedPhotoData({
+    kind: 'cr3', name: 'Camera.CR3', size: 5_273_174, lastModified: date.getTime(),
+    exif: {
+      DateTimeOriginal: date, ExifImageWidth: 5184, ExifImageHeight: 3456,
+      latitude: -34.5, longitude: 14.25, LensModel: 'Camera lens',
+    },
+    preview: null,
+  });
+  expect(mockedParse).not.toHaveBeenCalled();
+  expect(data.file).toMatchObject({ name: 'Camera.CR3', size: { byte: 5_273_174 } });
+  expect(data.originalDimensions).toEqual({ width: 5184, height: 3456 });
+  expect(data.exif?.exifrParseOutput).toMatchObject({ DateTimeOriginal: date, LensModel: 'Camera lens' });
+  expect(data.exif).toMatchObject({ latitude: -34.5, longitude: 14.25 });
+  expect(data.isLatLngAvailable).toBe(true);
+});
