@@ -1,7 +1,9 @@
-import { act, render, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { useContext } from 'react';
 
+import type { PlmCr3Photo } from '../../app-integration/plm-bridge';
 import { trackDisplayedPhoto, trackLoadedPhoto } from '../../analytics/track-event';
+import { createLoadedPhotoData } from './loaded-photo-data';
 import PhotoProvider from './PhotoProvider';
 import PhotoContext from './photo-context';
 
@@ -62,4 +64,30 @@ it('records a dropped photo as dropped, also when it is loaded again after a set
     loaded: [dropped, droppedAgain, chosen],
     displayed: [dropped, droppedAgain, chosen],
   });
+});
+
+
+it('keeps a CR3 without a preview available to reload after a setting changes', async () => {
+  jest.clearAllMocks();
+  URL.createObjectURL = jest.fn();
+  let photoCtx = undefined as unknown as React.ContextType<typeof PhotoContext>;
+  const Reader: React.FC = () => {
+    photoCtx = useContext(PhotoContext);
+    return photoCtx.loadedPhotoImage;
+  };
+  render(<PhotoProvider><Reader /></PhotoProvider>);
+  const source: PlmCr3Photo = {
+    kind: 'cr3', name: 'Camera.CR3', size: 20_000, lastModified: 10_000, exif: null, preview: null,
+  };
+
+  act(() => photoCtx.loadPhoto(source));
+  await waitFor(() => expect(trackDisplayedPhoto).toHaveBeenCalledTimes(1));
+  act(() => photoCtx.reloadPhoto());
+  await waitFor(() => expect(trackDisplayedPhoto).toHaveBeenCalledTimes(2));
+
+  expect(createLoadedPhotoData).toHaveBeenNthCalledWith(1, source);
+  expect(createLoadedPhotoData).toHaveBeenNthCalledWith(2, source);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+  expect(screen.queryByText('Not Available')).not.toBeNull();
+  expect(recorded().displayed.map(event => event.isReload)).toEqual([false, true]);
 });

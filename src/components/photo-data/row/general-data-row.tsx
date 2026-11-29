@@ -45,7 +45,7 @@ export function createGeneralDataRows(
     },
     {
       name: t('photoData.general.widthHeight'),
-      value: <WidthHeightRow />,
+      value: <WidthHeightRow originalDimensions={loadedPhotoData?.originalDimensions} />,
     },
     {
       name: t('photoData.general.dateTaken'),

@@ -1,5 +1,6 @@
 import { filesize } from 'filesize';
 import isNumber from 'is-number';
+import type { PhotoSource } from '../../app-integration/plm-bridge';
 import { getExtension } from '../../utils/filename-extension';
 import { formatDate } from '../../utils/format-date';
 
@@ -28,15 +29,17 @@ export class LoadedPhotoFileData {
   public get filenameExtension(): string { return getExtension(this.name); }
 }
 
-export function createLoadedPhotoFileData(file: File): LoadedPhotoFileData | null {
-  if (!file) { return null; }
+export function createLoadedPhotoFileData(source: PhotoSource): LoadedPhotoFileData | null {
+  if (!source) { return null; }
 
   const fileData = new LoadedPhotoFileData();
-  const { lastModified, name, size, type } = file;
-  fileData.file = file;
+  const { lastModified, name, size } = source;
   fileData.lastModified = new LastModified(lastModified);
   fileData.name = name;
   fileData.size = new FileSize(size);
-  fileData.mimeType = type;
+  if (!('kind' in source)) {
+    fileData.file = source;
+    fileData.mimeType = source.type;
+  }
   return fileData;
 }

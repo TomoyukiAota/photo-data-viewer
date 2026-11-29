@@ -1,5 +1,6 @@
 import exifr from 'exifr';
 import sortKeys from 'sort-keys';
+import type { PlmCr3Exif } from '../../app-integration/plm-bridge';
 import { formatDate } from '../../utils/format-date';
 import { isValidLatLng } from '../../utils/lat-lng';
 import { ExifrParseOutput } from './exifr-parse-output';
@@ -13,7 +14,7 @@ export class DateTimeOriginal {
 }
 
 export class LoadedPhotoExifData {
-  public exifrParseOutput?: ExifrParseOutput;
+  public exifrParseOutput?: ExifrParseOutput | PlmCr3Exif;
   public latitude?: number;
   public longitude?: number;
   public dateTimeOriginal?: DateTimeOriginal;
@@ -30,16 +31,25 @@ export async function createLoadedPhotoExifData(file: File): Promise<LoadedPhoto
 
   const exifrParseOutput: ExifrParseOutput | null = await exifr.parse(file, true);
   console.log(`exifr.parse returned exifrParseOutput: `, exifrParseOutput);
+  return createLoadedPhotoExifDataFromFields(exifrParseOutput);
+}
 
+/** The same formatted display for locally read EXIF and EXIF read by the host. */
+export function createLoadedPhotoExifDataFromFields(
+  exifrParseOutput: ExifrParseOutput | PlmCr3Exif | null
+): LoadedPhotoExifData | null {
   if (!exifrParseOutput) { return null; }
 
   const exifData = new LoadedPhotoExifData();
   exifData.exifrParseOutput = sortKeys(exifrParseOutput);
   // Only coordinates a map can show. The Raw Data tab still shows what exifr gave.
-  if (isValidLatLng(exifrParseOutput.latitude, exifrParseOutput.longitude)) {
-    exifData.latitude = exifrParseOutput.latitude;
-    exifData.longitude = exifrParseOutput.longitude;
+  const { latitude, longitude, DateTimeOriginal: date } = exifrParseOutput;
+  if (typeof latitude === 'number' && typeof longitude === 'number' && isValidLatLng(latitude, longitude)) {
+    exifData.latitude = latitude;
+    exifData.longitude = longitude;
   }
-  exifData.dateTimeOriginal = new DateTimeOriginal(exifrParseOutput.DateTimeOriginal);
+  if (date instanceof Date) {
+    exifData.dateTimeOriginal = new DateTimeOriginal(date);
+  }
   return exifData;
 }

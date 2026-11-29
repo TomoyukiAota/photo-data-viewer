@@ -2,8 +2,9 @@ import {
   isInBridgeWindow,
   PLM_BRIDGE_READY_EVENT,
   PlmBridge,
+  PlmCr3Photo,
   plmBridge,
-  readPhotoFile,
+  readPhotoSource,
   whenPlmBridgeReady,
 } from './plm-bridge';
 
@@ -88,10 +89,11 @@ describe("The bridge of Photo Location Map's isolated window", () => {
     const names: string[] = [];
     // jsdom has no fetch, which the bytes do not need.
     const unused = jest.fn() as unknown as typeof fetch;
-    const fromBytes = await readPhotoFile(bridge(), unused, (name) =>
+    const fromBytes = await readPhotoSource(bridge(), unused, (name) =>
       names.push(name),
     );
     expect(unused).not.toHaveBeenCalled();
+    if (!(fromBytes instanceof File)) throw new Error('Expected the JPEG File');
     expect([fromBytes.name, fromBytes.type, fromBytes.size]).toEqual([
       'a.jpg',
       'image/jpeg',
@@ -105,7 +107,7 @@ describe("The bridge of Photo Location Map's isolated window", () => {
           blob: async () => new Blob([new Uint8Array([9, 9])]),
         }) as unknown as Response,
     );
-    const fromUrl = await readPhotoFile(
+    const fromUrl = await readPhotoSource(
       bridge({
         readPhoto: async () => ({
           name: 'b.heic',
@@ -120,12 +122,30 @@ describe("The bridge of Photo Location Map's isolated window", () => {
       mode: 'cors',
       referrerPolicy: 'origin',
     });
+    if (!(fromUrl instanceof File)) throw new Error('Expected the HEIC File');
     expect([fromUrl.name, fromUrl.type, fromUrl.size]).toEqual([
       'b.heic',
       'image/heic',
       2,
     ]);
     expect(names).toEqual(['a.jpg', 'b.heic']);
+  });
+
+  it('opts into CR3 and returns the host-provided data without fetching the original', async () => {
+    const cr3: PlmCr3Photo = {
+      kind: 'cr3', name: 'Camera.CR3', size: 5_273_174, lastModified: 10_000,
+      exif: { ISO: 100, DateTimeOriginal: new Date(2026, 10, 28, 12, 34) },
+      preview: null,
+    };
+    const readPhoto = jest.fn(async () => cr3);
+    const fetchPhoto = jest.fn() as unknown as typeof fetch;
+    const onName = jest.fn();
+
+    await expect(readPhotoSource(bridge({ readPhoto }), fetchPhoto, onName)).resolves.toBe(cr3);
+
+    expect(readPhoto).toHaveBeenCalledWith({ acceptCr3: true });
+    expect(fetchPhoto).not.toHaveBeenCalled();
+    expect(onName).toHaveBeenCalledWith('Camera.CR3');
   });
 
   it('fails when Photo Location Map refuses to give the photo from its URL', async () => {
@@ -138,7 +158,7 @@ describe("The bridge of Photo Location Map's isolated window", () => {
         }) as unknown as Response,
     );
     await expect(
-      readPhotoFile(
+      readPhotoSource(
         bridge({
           readPhoto: async () => ({
             name: 'b.heic',

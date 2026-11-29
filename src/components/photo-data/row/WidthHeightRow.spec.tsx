@@ -3,12 +3,13 @@ import { act, render } from '@testing-library/react';
 import PhotoDimensionsContext, {
   PhotoDimensionsContextType,
 } from '../../../context/photo-dimensions/photo-dimensions-context';
+import type { PhotoDimensions } from '../../../context/photo-dimensions/photo-dimensions-type';
 import { applyLanguage } from '../../../i18n/i18n';
 import WidthHeightRow from './WidthHeightRow';
 
 afterEach(() => act(() => applyLanguage('en')));
 
-function renderRow(context: Partial<PhotoDimensionsContextType>) {
+function renderRow(context: Partial<PhotoDimensionsContextType>, originalDimensions?: PhotoDimensions | null) {
   return render(
     <PhotoDimensionsContext.Provider
       value={{
@@ -19,7 +20,7 @@ function renderRow(context: Partial<PhotoDimensionsContextType>) {
         ...context,
       }}
     >
-      <WidthHeightRow />
+      <WidthHeightRow originalDimensions={originalDimensions} />
     </PhotoDimensionsContext.Provider>,
   );
 }
@@ -49,4 +50,10 @@ it('says so while the photo is loading, and when it could not be loaded', () => 
   expect(renderRow({ loadStatus: 'Load Failed' }).container.textContent).toBe(
     'Not Available',
   );
+});
+
+it('uses the original CR3 dimensions even without a decodable preview', () => {
+  const context: Partial<PhotoDimensionsContextType> = { loadStatus: 'Load Failed' };
+  expect(renderRow(context, { width: 5184, height: 3456 }).container.textContent).toBe('5184 x 3456');
+  expect(renderRow({}, null).container.textContent).toBe('Not Available');
 });

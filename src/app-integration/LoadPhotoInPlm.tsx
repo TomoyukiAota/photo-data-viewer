@@ -3,7 +3,8 @@ import PhotoContext from '../context/photo/photo-context';
 import { PHOTO_PATH_PARAM } from '../analytics/ga4-page';
 import { AppIntegration } from './app-integration';
 import { scrubPhotoName } from '../analytics/record-error';
-import { isInBridgeWindow, readPhotoFile, whenPlmBridgeReady } from './plm-bridge';
+import { isInBridgeWindow, readPhotoSource, whenPlmBridgeReady } from './plm-bridge';
+import type { PhotoSource } from './plm-bridge';
 import { electronRequire, readLocalPhotoFile } from './local-photo-file';
 
 /** The photo's path, which an earlier Photo Location Map passes in the address. */
@@ -14,17 +15,17 @@ function getPhotoPath(): string {
 }
 
 /** The photo from the bridge of Photo Location Map's isolated window, which never tells this page the photo's path. */
-async function loadPhotoFromBridge(loadPhoto: (file: File) => void) {
+async function loadPhotoFromBridge(loadPhoto: (photo: PhotoSource) => void) {
   const bridge = await whenPlmBridgeReady();
   // Errors are scrubbed of the photo's name as soon as it is known, as they were when the address had its path.
-  loadPhoto(await readPhotoFile(bridge, fetch, scrubPhotoName));
+  loadPhoto(await readPhotoSource(bridge, fetch, scrubPhotoName));
 }
 
 /**
  * Loads the photo that Photo Location Map opened this app for: from the bridge of its isolated window, or, in an
  * earlier version's window, from the path in the address. Does nothing outside Photo Location Map.
  */
-function loadPhotoInPlm(loadPhoto: (file: File) => void) {
+function loadPhotoInPlm(loadPhoto: (photo: PhotoSource) => void) {
   if (!AppIntegration.isPlm) {
     return;
   }
